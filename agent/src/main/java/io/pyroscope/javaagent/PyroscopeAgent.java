@@ -71,7 +71,7 @@ public class PyroscopeAgent {
                 options.scheduler.start(options.profiler);
                 ScopedContext.ENABLED.set(true);
                 logger.log(Logger.Level.INFO, "Profiling started");
-                ProfilerApiPublisher.publish(logger);
+                ProfilerApiPublisher.publish(logger, options.config.APLibPath);
             } catch (final Throwable e) {
                 logger.log(Logger.Level.ERROR, "Error starting profiler %s", e);
                 sOptions = null;
