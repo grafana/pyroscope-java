@@ -10,6 +10,7 @@ import io.pyroscope.labels.v2.Pyroscope;
 import io.pyroscope.labels.v2.ScopedContext;
 import one.profiler.AsyncProfiler;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Map;
 
@@ -18,7 +19,11 @@ public class ProfilerSdk implements ProfilerApi {
     private final AsyncProfiler asprof;
 
     public ProfilerSdk() {
-        this.asprof = PyroscopeAsyncProfiler.getAsyncProfiler();
+        this(null);
+    }
+
+    ProfilerSdk(@Nullable String libraryPath) {
+        this.asprof = PyroscopeAsyncProfiler.getAsyncProfiler(libraryPath);
     }
     @Override
     public void startProfiling() {
