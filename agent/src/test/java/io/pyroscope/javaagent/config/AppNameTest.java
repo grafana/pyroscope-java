@@ -59,6 +59,88 @@ class AppNameTest {
         assertEquals(app.labels, mapOf("fiz", "baz"));
     }
 
+    @Test
+    void builderKeepsValidLabel() {
+        AppName app = new AppName.Builder("test.app")
+            .addLabel("foo", "bar")
+            .build();
+        assertEquals(mapOf("foo", "bar"), app.labels);
+        assertEquals("test.app{foo=bar}", app.toString());
+    }
+
+    @Test
+    void builderRejectsInvalidKey() {
+        AppName app = new AppName.Builder("test.app")
+            .addLabel("bad{key", "goodvalue")
+            .build();
+        assertEquals(emptyMap(), app.labels);
+        assertEquals("test.app", app.toString());
+    }
+
+    @Test
+    void builderRejectsEmptyKey() {
+        AppName app = new AppName.Builder("test.app")
+            .addLabel("", "val")
+            .build();
+        assertEquals(emptyMap(), app.labels);
+        assertEquals("test.app", app.toString());
+    }
+
+    @Test
+    void builderRejectsInvalidValue() {
+        AppName app = new AppName.Builder("test.app")
+            .addLabel("goodkey", "bad,value")
+            .build();
+        assertEquals(emptyMap(), app.labels);
+        assertEquals("test.app", app.toString());
+    }
+
+    @Test
+    void builderRejectsEmptyValue() {
+        AppName app = new AppName.Builder("test.app")
+            .addLabel("goodkey", "")
+            .build();
+        assertEquals(emptyMap(), app.labels);
+        assertEquals("test.app", app.toString());
+    }
+
+    @Test
+    void builderRejectsInvalidLabelWithoutDroppingValidOnes() {
+        AppName app = new AppName.Builder("test.app")
+            .addLabel("foo", "bar")
+            .addLabel("bad{key", "goodvalue")
+            .addLabel("goodkey", "bad=value")
+            .addLabel("fiz", "baz")
+            .build();
+        assertEquals(mapOf("foo", "bar", "fiz", "baz"), app.labels);
+        assertEquals("test.app{fiz=baz,foo=bar}", app.toString());
+    }
+
+    @Test
+    void builderAddLabelsRejectsInvalidEntries() {
+        Map<String, String> labels = new HashMap<>();
+        labels.put("foo", "bar");
+        labels.put("bad}key", "goodvalue");
+        labels.put("goodkey", "");
+
+        AppName app = new AppName.Builder("test.app")
+            .addLabels(labels)
+            .build();
+        assertEquals(mapOf("foo", "bar"), app.labels);
+        assertEquals("test.app{foo=bar}", app.toString());
+    }
+
+    @Test
+    void builderAddLabelIfAbsentRejectsInvalidEntries() {
+        AppName app = new AppName.Builder("test.app")
+            .addLabel("foo", "bar")
+            .addLabelIfAbsent("foo", "other")
+            .addLabelIfAbsent("bad key", "goodvalue")
+            .build();
+        assertEquals(mapOf("foo", "bar"), app.labels);
+        assertEquals("test.app{foo=bar}", app.toString());
+    }
+
     private static Map<String, String> mapOf(String ...ss) {
         HashMap<String, String> res = new HashMap<>();
         for (int i = 0; i < ss.length; i+=2) {
