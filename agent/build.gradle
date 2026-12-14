@@ -7,10 +7,6 @@ plugins {
     id "com.gradleup.shadow" version '8.3.11'
 }
 
-repositories {
-    mavenCentral()
-}
-
 def asyncProfilerDistDir = file("$rootDir/async-profiler-grafana-fork-dist/lib")
 def pyroscopeVersion = project.properties['pyroscope_version']
 dependencies {
