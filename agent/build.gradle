@@ -98,6 +98,7 @@ shadowJar {
 
     exclude 'Log4j-*'
     exclude 'META-INF/org/apache/logging/log4j/**'
+    exclude 'META-INF/maven/org.jetbrains/**'
     exclude 'META-INF/services/**'
 
     from(asyncProfilerDistDir) {
@@ -120,6 +121,7 @@ shadowJar {
     }
 
     dependencies {
+        exclude(dependency('org.jetbrains:annotations'))
         exclude "org/jetbrains/**"
         exclude "org/intellij/**"
         exclude "google/protobuf/**"
