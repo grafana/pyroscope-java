@@ -4,7 +4,7 @@ plugins {
     id 'java-library'
     id 'maven-publish'
     id 'signing'
-    id "com.gradleup.shadow" version '8.3.11'
+    id "com.gradleup.shadow" version '9.6.1'
 }
 
 def asyncProfilerDistDir = file("$rootDir/async-profiler-grafana-fork-dist/lib")
@@ -71,6 +71,12 @@ jar {
 
 test {
     useJUnitPlatform()
+    def testJavaVersion = providers.gradleProperty('testJavaVersion')
+    if (testJavaVersion.isPresent()) {
+        javaLauncher = javaToolchains.launcherFor {
+            languageVersion = JavaLanguageVersion.of(testJavaVersion.get())
+        }
+    }
     maxHeapSize = "1g"
     jvmArgs '-XX:MaxMetaspaceSize=512m'
     workingDir = rootDir
@@ -101,6 +107,11 @@ shadowJar {
     exclude 'META-INF/maven/org.jetbrains/**'
     exclude 'META-INF/services/**'
 
+    // Let Shadow's Kotlin metadata transformer see all matching inputs.
+    filesMatching('META-INF/*.kotlin_module') {
+        duplicatesStrategy = DuplicatesStrategy.INCLUDE
+    }
+
     from(asyncProfilerDistDir) {
         include "**.so"
         include "**.so.sha1"
@@ -130,12 +141,13 @@ shadowJar {
 
 publishing {
     publications {
-        shadow(MavenPublication) { publication ->
-            project.shadow.component(publication)
+        shadow(MavenPublication) {
+            from components.shadow
+            artifact javadocJar
+            artifact sourcesJar
             groupId = 'io.pyroscope'
             artifactId = 'agent'
             version = pyroscopeVersion
-            artifacts = [ shadowJar, javadocJar, sourcesJar ]
             pom {
                 name = 'Pyroscope Java agent'
                 description = 'The Java profiling agent for Pyroscope.io. Based on async-profiler.'
