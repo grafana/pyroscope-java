@@ -108,4 +108,29 @@ public class ShadowJarContentsTest {
             }
         }
     }
+
+    @Test
+    void doesNotContainJetbrainsAnnotationsMetadata() throws Exception {
+        String jarPath = System.getProperty("shadowJar.path");
+        if (jarPath == null || jarPath.isEmpty()) {
+            fail("System property 'shadowJar.path' is not set. Run this test via Gradle.");
+        }
+
+        File jarFile = new File(jarPath);
+        assertTrue(jarFile.exists(), "shadowJar not found at: " + jarPath);
+
+        List<String> violations = new ArrayList<>();
+        try (JarFile jar = new JarFile(jarFile)) {
+            Enumeration<JarEntry> entries = jar.entries();
+            while (entries.hasMoreElements()) {
+                String name = entries.nextElement().getName();
+                if (name.startsWith("META-INF/maven/org.jetbrains/")) {
+                    violations.add(name);
+                }
+            }
+        }
+
+        assertTrue(violations.isEmpty(),
+            "Found leftover JetBrains Maven metadata in shadowJar: " + violations);
+    }
 }
