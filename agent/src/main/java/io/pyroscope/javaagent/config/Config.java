@@ -43,6 +43,7 @@ public final class Config {
     private static final String PYROSCOPE_LOG_LEVEL_CONFIG = "PYROSCOPE_LOG_LEVEL";
     private static final String PYROSCOPE_AP_LOG_LEVEL_CONFIG = "PYROSCOPE_AP_LOG_LEVEL";
     private static final String PYROSCOPE_AP_EXTRA_ARGUMENTS_CONFIG = "PYROSCOPE_AP_EXTRA_ARGUMENTS";
+    private static final String PYROSCOPE_AP_LIB_PATH_CONFIG = "PYROSCOPE_AP_LIB_PATH";
     private static final String PYROSCOPE_SERVER_ADDRESS_CONFIG = "PYROSCOPE_SERVER_ADDRESS";
     private static final String PYROSCOPE_ADHOC_SERVER_ADDRESS_CONFIG = "PYROSCOPE_ADHOC_SERVER_ADDRESS";
     private static final String PYROSCOPE_AUTH_TOKEN_CONFIG = "PYROSCOPE_AUTH_TOKEN";
@@ -138,6 +139,7 @@ public final class Config {
     public final String tenantID;
     public final String APLogLevel;
     public final String APExtraArguments;
+    public final @Nullable String APLibPath;
     public final String basicAuthUser;
     public final String basicAuthPassword;
     public final @Nullable Path tmpDir;
@@ -168,6 +170,7 @@ public final class Config {
            String tenantID,
            String APLogLevel,
            String APExtraArguments,
+           @Nullable String APLibPath,
            String basicAuthUser,
            String basicAuthPassword,
            Duration profileExportTimeout,
@@ -195,6 +198,7 @@ public final class Config {
         this.tenantID = tenantID;
         this.APLogLevel = APLogLevel;
         this.APExtraArguments = APExtraArguments;
+        this.APLibPath = (APLibPath != null && !APLibPath.isEmpty()) ? APLibPath : null;
         this.basicAuthUser = basicAuthUser;
         this.basicAuthPassword = basicAuthPassword;
         this.tmpDir = validateTmpDir(tmpDir);
@@ -320,6 +324,7 @@ public final class Config {
             tenantID(cp),
             cp.get(PYROSCOPE_AP_LOG_LEVEL_CONFIG),
             cp.get(PYROSCOPE_AP_EXTRA_ARGUMENTS_CONFIG),
+            cp.get(PYROSCOPE_AP_LIB_PATH_CONFIG),
             cp.get(PYROSCOPE_BASIC_AUTH_USER_CONFIG), cp.get(PYROSCOPE_BASIC_AUTH_PASSWORD_CONFIG),
             profileExportTimeout(cp),
             tmpDir(cp));
@@ -759,6 +764,7 @@ public final class Config {
         private String tenantID = null;
         private String APLogLevel = null;
         private String APExtraArguments = null;
+        private @Nullable String APLibPath = null;
         private String basicAuthUser;
         private String basicAuthPassword;
         private String jfrProfilerSettings;
@@ -797,6 +803,7 @@ public final class Config {
             tenantID = buildUpon.tenantID;
             APLogLevel = buildUpon.APLogLevel;
             APExtraArguments = buildUpon.APExtraArguments;
+            APLibPath = buildUpon.APLibPath;
             basicAuthUser = buildUpon.basicAuthUser;
             basicAuthPassword = buildUpon.basicAuthPassword;
             tmpDir = buildUpon.tmpDir;
@@ -951,6 +958,15 @@ public final class Config {
             return this;
         }
 
+        /**
+         * Sets the full path to an external async-profiler native library.
+         * A null or empty value restores extraction of the bundled library.
+         */
+        public Builder setAPLibPath(@Nullable String APLibPath) {
+            this.APLibPath = (APLibPath != null && !APLibPath.isEmpty()) ? APLibPath : null;
+            return this;
+        }
+
         public Builder setBasicAuthUser(String basicAuthUser) {
             this.basicAuthUser = basicAuthUser;
             return this;
@@ -1011,6 +1027,7 @@ public final class Config {
                 tenantID,
                 APLogLevel,
                 APExtraArguments,
+                APLibPath,
                 basicAuthUser, basicAuthPassword,
                 profileExportTimeout,
                 tmpDir);

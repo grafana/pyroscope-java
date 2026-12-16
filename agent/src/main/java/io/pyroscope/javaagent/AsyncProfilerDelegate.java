@@ -26,8 +26,7 @@ public final class AsyncProfilerDelegate implements ProfilerDelegate {
     private EventType eventType;
     private Format format;
     private File tempJFRFile;
-
-    private final AsyncProfiler instance = PyroscopeAsyncProfiler.getAsyncProfiler();
+    private AsyncProfiler instance;
 
     public AsyncProfilerDelegate(@NotNull Config config) {
         setConfig(config);
@@ -36,6 +35,7 @@ public final class AsyncProfilerDelegate implements ProfilerDelegate {
     @Override
     public void setConfig(@NotNull final Config config) {
         checkNotNull(config, "config");
+        this.instance = PyroscopeAsyncProfiler.getAsyncProfiler(config.APLibPath);
         this.config = config;
         this.eventType = config.profilingEvent;
         this.format = config.format;

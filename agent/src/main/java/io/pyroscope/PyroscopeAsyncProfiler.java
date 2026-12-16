@@ -1,6 +1,7 @@
 package io.pyroscope;
 
 import one.profiler.AsyncProfiler;
+import org.jetbrains.annotations.Nullable;
 
 import java.io.FileNotFoundException;
 import java.io.IOException;
@@ -12,18 +13,36 @@ import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 
 public class PyroscopeAsyncProfiler {
-    static final String libraryPath;
+    private static final class BundledLibrary {
+        private static final String PATH;
 
-    static {
-        try {
-            libraryPath = deployLibrary();
-        } catch (final IOException e) {
-            throw new RuntimeException(e);
+        static {
+            try {
+                PATH = deployLibrary();
+            } catch (final IOException e) {
+                throw new RuntimeException(e);
+            }
         }
     }
 
     public static AsyncProfiler getAsyncProfiler() {
-        return AsyncProfiler.getInstance(libraryPath);
+        return getAsyncProfiler(null);
+    }
+
+    /**
+     * Returns async-profiler, loading a caller-provided native library when specified.
+     *
+     * @param libraryPath full path to the native library, or {@code null} to extract the bundled one
+     */
+    public static AsyncProfiler getAsyncProfiler(@Nullable String libraryPath) {
+        return AsyncProfiler.getInstance(resolveLibraryPath(libraryPath));
+    }
+
+    static String resolveLibraryPath(@Nullable String libraryPath) {
+        if (libraryPath == null || libraryPath.isEmpty()) {
+            return BundledLibrary.PATH;
+        }
+        return Paths.get(libraryPath).toAbsolutePath().toString();
     }
 
     /**

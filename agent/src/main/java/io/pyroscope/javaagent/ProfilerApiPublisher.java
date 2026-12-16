@@ -3,6 +3,7 @@ package io.pyroscope.javaagent;
 import io.pyroscope.javaagent.api.Logger;
 import io.pyroscope.javaagent.api.ProfilerApi;
 import io.pyroscope.javaagent.api.ProfilerApiHolder;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Publishes the {@link ProfilerSdk} instance into the shared {@link ProfilerApiHolder}.
@@ -17,9 +18,9 @@ import io.pyroscope.javaagent.api.ProfilerApiHolder;
  */
 class ProfilerApiPublisher {
 
-    static void publish(Logger logger) {
+    static void publish(Logger logger, @Nullable String libraryPath) {
         try {
-            ProfilerApi api = new ProfilerSdk();
+            ProfilerApi api = new ProfilerSdk(libraryPath);
             ProfilerApi existing = ProfilerApiHolder.INSTANCE.get();
             if (existing != null && existing.isProfilingStarted()
                     && existing.getClass().getClassLoader() != api.getClass().getClassLoader()) {
@@ -31,7 +32,7 @@ class ProfilerApiPublisher {
             ProfilerApiHolder.INSTANCE.set(api);
             logger.log(Logger.Level.DEBUG, "published profiler sdk");
         } catch (Throwable th) {
-            logger.log(Logger.Level.DEBUG, "publish profiler failed %s", th);
+            logger.log(Logger.Level.WARN, "publish profiler failed %s", th);
         }
     }
 }
