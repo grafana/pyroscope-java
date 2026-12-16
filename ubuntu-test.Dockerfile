@@ -1,25 +1,15 @@
 ARG IMAGE_VERSION
 ARG JAVA_VERSION
 
-FROM ubuntu:18.04@sha256:152dc042452c496007f07ca9127571cb9c29697f42acbfad72324b2bb2e43c98 AS builder
-ENV LANG=C.UTF-8
-ARG JAVA_VERSION
-RUN apt-get update && \
-    if [ "${JAVA_VERSION}" -ge 25 ] 2>/dev/null; then \
-        apt-get install -y openjdk-17-jdk-headless; \
-    else \
-        apt-get install -y openjdk-11-jdk-headless; \
-    fi
+FROM eclipse-temurin:21-jdk@sha256:a23dfdaf46f0fed2a5332565fe504fc02cfe0149ca68f6a58722ab96020cf68d AS builder
 
 WORKDIR /app
 ADD gradlew build.gradle settings.gradle gradle.properties /app/
 ADD gradle gradle
-RUN if [ "${JAVA_VERSION}" -ge 25 ] 2>/dev/null; then ./gradlew --no-daemon wrapper --gradle-version=9.0; fi
 RUN ./gradlew --no-daemon --version
 ADD agent agent
 ADD async-profiler-grafana-fork-dist async-profiler-grafana-fork-dist
 ADD demo/build.gradle demo/
-
 
 RUN ./gradlew --no-daemon shadowJar
 

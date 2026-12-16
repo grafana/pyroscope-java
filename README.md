@@ -31,13 +31,17 @@ Visit [docs](https://pyroscope.io/docs/java/) page for usage and configuration d
 
 ## Building
 
-If you want to build the agent JAR yourself, from this repo run:
+Building the agent requires JDK 17 or later. CI builds with JDK 21.
+The packaged agent still targets Java 8.
 
 ```shell
 ./gradlew shadowJar
 ```
 
 The file will be in `agent/build/libs/pyroscope.jar`.
+
+Run `./gradlew test` to test on the build JDK. To run the tests on another
+installed JDK, use `./gradlew test -PtestJavaVersion=11`.
 
 ## Maintainers
 

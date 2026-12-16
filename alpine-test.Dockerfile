@@ -1,18 +1,11 @@
 ARG IMAGE_VERSION
 ARG JAVA_VERSION
 
-FROM alpine:3.23.3@sha256:25109184c71bdad752c8312a8623239686a9a2071e8825f20acb8f2198c3f659 AS builder
-ARG JAVA_VERSION
-RUN if [ "${JAVA_VERSION}" -ge 25 ] 2>/dev/null; then \
-        apk add openjdk17; \
-    else \
-        apk add openjdk11; \
-    fi
+FROM eclipse-temurin:21-jdk@sha256:a23dfdaf46f0fed2a5332565fe504fc02cfe0149ca68f6a58722ab96020cf68d AS builder
 
 WORKDIR /app
 ADD gradlew build.gradle settings.gradle gradle.properties /app/
 ADD gradle gradle
-RUN if [ "${JAVA_VERSION}" -ge 25 ] 2>/dev/null; then ./gradlew --no-daemon wrapper --gradle-version=9.0; fi
 RUN ./gradlew --no-daemon --version
 ADD agent agent
 ADD async-profiler-grafana-fork-dist async-profiler-grafana-fork-dist
