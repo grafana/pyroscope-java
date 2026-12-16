@@ -49,7 +49,7 @@ public class AppName {
         }
 
         public Builder addLabel(String k, String v) {
-            if (isValidLabel(k) || isValidLabel(v)) {
+            if (isValidLabel(k) && isValidLabel(v)) {
                 this.labels.put(k, v);
             }
             return this;
