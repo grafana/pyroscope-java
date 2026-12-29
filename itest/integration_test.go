@@ -25,9 +25,14 @@ const otlpItimerProfileType = "itimer:itimer:ns:itimer:ns"
 
 func startPyroscope(t *testing.T, net *dockertest.Network) string {
 	t.Helper()
+	return startPyroscopeImage(t, net, pyroscopeImage)
+}
+
+func startPyroscopeImage(t *testing.T, net *dockertest.Network, image string) string {
+	t.Helper()
 	t.Log("starting pyroscope...")
 	c := dockertest.StartContainer(t, dockertest.ContainerRequest{
-		Image:          pyroscopeImage,
+		Image:          image,
 		Cmd:            []string{"-architecture.storage=v2", "-validation.disable-label-sanitization=true", "-segment-writer.min-ready-duration=0s", "-ingester.min-ready-duration=0s", "-metastore.min-ready-duration=0s"},
 		ExposedPorts:   []string{"4040/tcp"},
 		Network:        net.Name,
