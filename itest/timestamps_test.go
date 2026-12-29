@@ -27,6 +27,8 @@ const deduplicatingPyroscopeImage = "grafana/pyroscope:2.4.5@sha256:eddd9a015042
 
 const (
 	timestampsUploadInterval = 5 * time.Second
+	// Uploads to check per instance.
+	timestampsUploads = 3
 	// Level 0 blocks are compacted in batches of this size.
 	compactionBatch = 20
 )
@@ -46,14 +48,9 @@ func TestProfileTimestamps(t *testing.T) {
 	server := startPyroscopeImage(t, network, deduplicatingPyroscopeImage)
 	image := buildAppImage(t, envDockerfile(), envImageVersion(), envJavaVersion())
 
-	// Leave the JVMs enough time to start.
-	second := time.Now().Truncate(time.Second).Add(10 * time.Second)
-	run := func(workload string, start time.Time) (*uploadRecorder, *dockertest.Container) {
+	const startAtFile = "/tmp/start-at"
+	run := func(workload string) (*uploadRecorder, *dockertest.Container) {
 		recorder := startUploadRecorder(t, server)
-		// The first upload is 2 to 5 seconds after the start, the others follow
-		// at the upload interval: this is enough for two uploads, and the
-		// agent does not stop during the third one.
-		runFor := 2*timestampsUploadInterval + time.Second
 		c := dockertest.StartContainer(t, dockertest.ContainerRequest{
 			Image:      image,
 			ExtraHosts: []string{"host.docker.internal:host-gateway"},
@@ -63,19 +60,31 @@ func TestProfileTimestamps(t *testing.T) {
 				"PYROSCOPE_UPLOAD_INTERVAL":  timestampsUploadInterval.String(),
 			},
 			Cmd: []string{"java", "-cp", "/app/agent/build/libs/pyroscope.jar",
-				"demo/src/main/java/ProfileTimestampsApp.java",
-				workload, strconv.FormatInt(start.UnixMilli(), 10), strconv.FormatInt(runFor.Milliseconds(), 10)},
+				"demo/src/main/java/ProfileTimestampsApp.java", workload, startAtFile},
+			WaitFor: dockertest.WaitForLog("ready", time.Minute),
 		})
 		return recorder, c
 	}
-	recorderA, containerA := run("a", second.Add(100*time.Millisecond))
-	recorderB, containerB := run("b", second.Add(500*time.Millisecond))
-	startedA, startedB := waitForApp(t, containerA), waitForApp(t, containerB)
-	if !startedA.after.Truncate(time.Second).Equal(second) || !startedB.after.Truncate(time.Second).Equal(second) {
-		t.Fatalf("instances started at %s and %s, want both within the second %s", startedA.after, startedB.after, second.UTC())
+	recorderA, containerA := run("a")
+	recorderB, containerB := run("b")
+
+	second := time.Now().Truncate(time.Second).Add(5 * time.Second)
+	startAt := func(c *dockertest.Container, at time.Time) {
+		c.Exec(t, []string{"sh", "-c", fmt.Sprintf("echo %d > %s.tmp && mv %s.tmp %s",
+			at.UnixMilli(), startAtFile, startAtFile, startAtFile)})
+	}
+	startAt(containerA, second.Add(100*time.Millisecond))
+	startAt(containerB, second.Add(300*time.Millisecond))
+	startedA, startedB := waitForStart(t, containerA), waitForStart(t, containerB)
+	uploadsA, uploadsB := recorderA.wait(t), recorderB.wait(t)
+	// The start of the first profile, not the return of the agent's start, has
+	// to be in that second.
+	for _, u := range []upload{uploadsA[0], uploadsB[0]} {
+		if !u.from.Truncate(time.Second).Equal(second) {
+			t.Fatalf("profiling started at %s, want both instances to start within the second %s", u.from, second.UTC())
+		}
 	}
 
-	uploadsA, uploadsB := recorderA.get(t), recorderB.get(t)
 	// Keep going after a failed check: with affected agents this shows both
 	// the equal timestamps and the resulting loss.
 	checkUploads(t, "a", uploadsA, startedA)
@@ -108,9 +117,6 @@ func TestProfileTimestamps(t *testing.T) {
 func checkUploads(t *testing.T, name string, uploads []upload, started appStart) {
 	t.Helper()
 	const slack = time.Second
-	if len(uploads) < 2 {
-		t.Fatalf("instance %s uploaded %d profiles, want at least 2", name, len(uploads))
-	}
 	if from := uploads[0].from; from.Before(started.before) || from.After(started.after) {
 		t.Errorf("instance %s: first profile starts at %s, but profiling started between %s and %s",
 			name, from, started.before, started.after)
@@ -131,17 +137,13 @@ type appStart struct{ before, after time.Time }
 
 var collectingLine = regexp.MustCompile(`(?m)^collecting (\S+) (\S+)$`)
 
-func waitForApp(t *testing.T, c *dockertest.Container) appStart {
+func waitForStart(t *testing.T, c *dockertest.Container) appStart {
 	t.Helper()
-	var logs string
+	var match []string
 	require.Eventually(t, func() bool {
-		logs = c.Logs(t)
-		return strings.Contains(logs, "\nfinished")
-	}, time.Minute, time.Second, "ProfileTimestampsApp did not finish")
-	match := collectingLine.FindStringSubmatch(logs)
-	if match == nil {
-		t.Fatalf("unexpected output:\n%s", logs)
-	}
+		match = collectingLine.FindStringSubmatch(c.Logs(t))
+		return match != nil
+	}, time.Minute, time.Second, "profiling did not start")
 	var times [2]time.Time
 	for i := range times {
 		var err error
@@ -153,12 +155,14 @@ func waitForApp(t *testing.T, c *dockertest.Container) appStart {
 
 type upload struct{ from, until time.Time }
 
-// uploadRecorder forwards uploads to the server and records their time range.
+// uploadRecorder forwards the first timestampsUploads uploads to the server and
+// records their time range. It ignores later ones, so the app can keep running.
 type uploadRecorder struct {
-	url     string
-	mu      sync.Mutex
-	uploads []upload
-	err     error
+	url      string
+	mu       sync.Mutex
+	accepted int
+	uploads  []upload
+	err      error
 }
 
 func startUploadRecorder(t *testing.T, server string) *uploadRecorder {
@@ -190,16 +194,29 @@ func startUploadRecorder(t *testing.T, server string) *uploadRecorder {
 	// Containers have to reach it.
 	listener, err := net.Listen("tcp", "0.0.0.0:0")
 	require.NoError(t, err)
-	srv := &http.Server{Handler: proxy}
+	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		r.mu.Lock()
+		r.accepted++
+		accept := r.accepted <= timestampsUploads
+		r.mu.Unlock()
+		if accept {
+			proxy.ServeHTTP(w, req)
+		}
+	})}
 	go func() { _ = srv.Serve(listener) }()
 	t.Cleanup(func() { _ = srv.Close() })
 	r.url = fmt.Sprintf("http://host.docker.internal:%d", listener.Addr().(*net.TCPAddr).Port)
 	return r
 }
 
-// get returns the uploads in time order.
-func (r *uploadRecorder) get(t *testing.T) []upload {
+// wait returns the uploads in time order once all are stored.
+func (r *uploadRecorder) wait(t *testing.T) []upload {
 	t.Helper()
+	require.Eventually(t, func() bool {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		return r.err != nil || len(r.uploads) == timestampsUploads
+	}, time.Minute, 100*time.Millisecond, "not enough uploads")
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	require.NoError(t, r.err)

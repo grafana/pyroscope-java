@@ -1,18 +1,22 @@
 import io.pyroscope.javaagent.PyroscopeAgent;
 import io.pyroscope.javaagent.config.Config;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.time.Instant;
 
 /**
- * Used by itest/timestamps_test.go: starts profiling at a given time, runs one of two workloads and exits.
+ * Used by itest/timestamps_test.go: runs one of two workloads and starts profiling at the time that the test writes
+ * to a file, in milliseconds since the epoch.
  */
 public class ProfileTimestampsApp {
     private static volatile long sink;
 
-    public static void main(String[] args) throws InterruptedException {
+    public static void main(String[] args) throws InterruptedException, IOException {
         String workload = args[0];
-        Instant startAt = Instant.ofEpochMilli(Long.parseLong(args[1]));
-        long runForMillis = Long.parseLong(args[2]);
+        Path startAtFile = Paths.get(args[1]);
 
         Thread worker = new Thread(workload.equals("a")
             ? ProfileTimestampsApp::workloadA
@@ -21,15 +25,17 @@ public class ProfileTimestampsApp {
         worker.start();
         PyroscopeAgent.Options options = new PyroscopeAgent.Options.Builder(Config.build()).build();
 
-        Thread.sleep(startAt.toEpochMilli() - System.currentTimeMillis());
+        System.out.println("ready");
+        while (!Files.exists(startAtFile)) {
+            Thread.sleep(10);
+        }
+        long startAt = Long.parseLong(new String(Files.readAllBytes(startAtFile)).trim());
+        Thread.sleep(Math.max(0, startAt - System.currentTimeMillis()));
         Instant before = Instant.now();
         PyroscopeAgent.start(options);
         Instant after = Instant.now();
         System.out.println("collecting " + before + " " + after);
-
-        Thread.sleep(runForMillis);
-        PyroscopeAgent.stop();
-        System.out.println("finished");
+        worker.join();
     }
 
     private static void workloadA() {
