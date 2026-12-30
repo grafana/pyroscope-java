@@ -45,7 +45,9 @@ func TestProfileTimestamps(t *testing.T) {
 
 	const service = "profile-timestamps"
 	network := dockertest.CreateNetwork(t)
-	server := startPyroscopeImage(t, network, deduplicatingPyroscopeImage)
+	// Blocks with the server's own profiles can share the shard of this test, and
+	// their age can then cut a compaction batch short, even between the control profiles.
+	server := startPyroscopeImage(t, network, deduplicatingPyroscopeImage, "-self-profiling.disable-push=true")
 	image := buildAppImage(t, envDockerfile(), envImageVersion(), envJavaVersion())
 
 	const startAtFile = "/tmp/start-at"
