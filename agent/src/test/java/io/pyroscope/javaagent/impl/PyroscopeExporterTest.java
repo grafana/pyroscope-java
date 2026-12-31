@@ -6,6 +6,7 @@ import io.pyroscope.javaagent.EventType;
 import io.pyroscope.javaagent.Snapshot;
 import io.pyroscope.javaagent.api.Logger;
 import io.pyroscope.javaagent.config.Config;
+import io.pyroscope.labels.pb.JfrLabels;
 import io.pyroscope.labels.v2.Pyroscope;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -17,8 +18,10 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.InetSocketAddress;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -143,6 +146,41 @@ public class PyroscopeExporterTest {
             assertEquals("gzip", contentEncoding[0]);
             assertArrayEquals(profile, readAllBytes(new GZIPInputStream(
                 new ByteArrayInputStream(requestBody[0]))));
+        } finally {
+            exporter.stop();
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void exportsJfrWithSubSecondTimeRange() throws Exception {
+        String[] query = new String[1];
+        CountDownLatch requestCaptured = new CountDownLatch(1);
+        HttpServer server = HttpServer.create(new InetSocketAddress(0), 0);
+        server.createContext("/ingest", exchange -> {
+            query[0] = exchange.getRequestURI().getQuery();
+            readAllBytes(exchange.getRequestBody());
+            requestCaptured.countDown();
+            exchange.sendResponseHeaders(200, -1);
+            exchange.close();
+        });
+        server.start();
+
+        PyroscopeExporter exporter = new PyroscopeExporter(
+            new Config.Builder()
+                .setServerAddress("http://localhost:" + server.getAddress().getPort())
+                .build(),
+            NOOP_LOGGER);
+        try {
+            exporter.export(new Snapshot(
+                Format.JFR, EventType.ITIMER,
+                Instant.ofEpochSecond(1700000000L, 123456789),
+                Instant.ofEpochSecond(1700000010L, 7000000),
+                new byte[] {1}, JfrLabels.LabelsSnapshot.getDefaultInstance()));
+            assertTrue(requestCaptured.await(5, TimeUnit.SECONDS));
+            List<String> parameters = Arrays.asList(query[0].split("&"));
+            assertTrue(parameters.contains("from=1700000000123456789"), query[0]);
+            assertTrue(parameters.contains("until=1700000010007000000"), query[0]);
         } finally {
             exporter.stop();
             server.stop(0);

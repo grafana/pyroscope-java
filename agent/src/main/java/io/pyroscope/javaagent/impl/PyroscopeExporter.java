@@ -19,6 +19,7 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Random;
+import java.util.concurrent.TimeUnit;
 import java.util.zip.Deflater;
 
 public class PyroscopeExporter implements Exporter {
@@ -203,14 +204,22 @@ public class PyroscopeExporter implements Exporter {
             .addQueryParameter("name", staticLabels)
             .addQueryParameter("units", snapshot.eventType.units.id)
             .addQueryParameter("aggregationType", snapshot.eventType.aggregationType.id)
-            .addQueryParameter("from", Long.toString(started.getEpochSecond()))
-            .addQueryParameter("until", Long.toString(finished.getEpochSecond()))
+            .addQueryParameter("from", Long.toString(epochNanos(started)))
+            .addQueryParameter("until", Long.toString(epochNanos(finished)))
             .addQueryParameter("spyName", Config.DEFAULT_SPY_NAME);
         if (EventType.CPU == snapshot.eventType || EventType.ITIMER == snapshot.eventType || EventType.WALL == snapshot.eventType) {
             builder.addQueryParameter("sampleRate", Long.toString(config.profilingIntervalInHertz()));
         }
         builder.addQueryParameter("format", "jfr");
         return builder.build();
+    }
+
+    /**
+     * The server tells the unit of a timestamp by its number of digits. It uses "from" as the timestamp of the
+     * profile, and profiles of the same series with the same timestamp are duplicates, so keep the full precision.
+     */
+    private static long epochNanos(Instant instant) {
+        return TimeUnit.SECONDS.toNanos(instant.getEpochSecond()) + instant.getNano();
     }
 
     private String nameWithStaticLabels() {
